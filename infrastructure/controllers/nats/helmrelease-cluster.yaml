@@ -37,9 +37,13 @@ spec:
         fileStore:
           enabled: true
           dir: /data
+          # Must stay below pvc.size, and above the largest stream's maxBytes: the chart otherwise
+          # defaults max_file_store to pvc.size, so the store fills the filesystem to 100% and the
+          # server dies at boot with "storage directory is not writable" instead of refusing writes.
+          maxSize: 7Gi
           pvc:
             enabled: true
-            size: 5Gi
+            size: 8Gi
             storageClassName: longhorn-wdblack
     
     podTemplate:
