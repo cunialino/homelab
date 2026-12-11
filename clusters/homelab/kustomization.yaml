@@ -22,6 +22,7 @@ resources:
   - apps/garage.yaml
   - apps/immich.yaml
   - apps/lakekeeper.yaml
+  - apps/manga.yaml
   - apps/monitoring.yaml
   - apps/ntfy.yaml
   - apps/openwebui.yaml

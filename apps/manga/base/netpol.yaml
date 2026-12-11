@@ -1,0 +1,55 @@
+# Default-deny for the whole namespace: any CiliumNetworkPolicy with ingress/
+# egress sections enables default-deny for the endpoints it matches, and
+# endpointSelector {} matches every pod here. The allows below are the baseline
+# every workload needs:
+#   - ingress from any pod in the namespace: the tailscale Ingress proxy
+#     StatefulSet runs in this namespace and forwards tailnet traffic to the
+#     suwayomi/kavita services.
+#   - egress to kube-dns on 53: name resolution must keep working even for
+#     workloads that are not given internet access.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: manga-default
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - matchLabels: {}
+  egress:
+    # Bare matchLabels only matches endpoints in the policy's own namespace;
+    # coredns lives in kube-system, so pin the namespace explicitly.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+---
+# Internet egress for the three workloads that need it: suwayomi (scan sites,
+# extension stores), kavita (email templates, metadata) and the sanitize
+# CronJob (freshclam definitions).
+#
+# These use reserved:world rather than toFQDNs. FQDN pinning would be tighter,
+# but it relies on the transparent DNS proxy intercepting pod queries, which
+# never happens on this cluster: the `-m socket --transparent` rule in
+# CILIUM_PRE_mangle matches zero packets on every node (kernel 7.3.x plus
+# iptables-nft), so the FQDN cache stays empty and all pinned traffic is
+# dropped. See cilium/cilium#49772 and #49784 for related upstream reports.
+# Revisit toFQDNs if a kernel/Cilium upgrade makes interception work again.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: internet-egress
+spec:
+  description: Allow suwayomi, kavita and the sanitize job to reach the internet.
+  egress:
+    - toEntities:
+        - world
+  endpointSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [suwayomi, kavita, manga-sanitize]}

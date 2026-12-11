@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kavita
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0        # RWO volume: no second pod alongside the old one
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: kavita
+  template:
+    metadata:
+      labels:
+        app: kavita
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kavita
+          image: ghcr.io/kareadita/kavita:0.9.1
+          ports:
+            - name: http
+              containerPort: 5000
+          env:
+            - name: TZ
+              value: "Europe/Rome"
+            # /tmp is read-only (image layer); .NET temp files go to the cache
+            # emptyDir instead. The entrypoint's config template at
+            # /tmp/config/appsettings.json stays readable from the image.
+            - name: TMPDIR
+              value: "/kavita/cache"
+          # Library roots are configured in the UI on first run; point them at
+          # /data (e.g. /data/downloads for suwayomi's chapters, /data/books for
+          # webnovel EPUB/PDFs).
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 3
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "1Gi"
+              cpu: "2"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /kavita/config
+              subPath: kavita-config
+            - name: cache
+              mountPath: /kavita/cache
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: manga-data
+        - name: config
+          persistentVolumeClaim:
+            claimName: manga-data
+        - name: cache
+          emptyDir: {}

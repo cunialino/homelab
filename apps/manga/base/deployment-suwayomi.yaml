@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: suwayomi
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0        # RWO volume: no second pod alongside the old one
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: suwayomi
+  template:
+    metadata:
+      labels:
+        app: suwayomi
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # The image keeps its jar and startup scripts in /home/suwayomi and the
+        # startup script regenerates server-reference.conf there on every boot.
+        # Seed all of it into an emptyDir so the main container can run with a
+        # read-only root filesystem.
+        - name: seed-home
+          image: ghcr.io/suwayomi/suwayomi-server:v2.4.2373-stable
+          # plain -r, not -a: the emptyDir mountpoint is root-owned and cp -a
+          # tries utime() on it, which uid 1000 may not do.
+          command: ["sh", "-c", "cp -r /home/suwayomi/. /home-seed/ && mkdir -p /tmp-seed/.X11-unix && chmod 1777 /tmp-seed/.X11-unix"]
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: home
+              mountPath: /home-seed
+            - name: tmp
+              mountPath: /tmp-seed
+      containers:
+        - name: suwayomi
+          image: ghcr.io/suwayomi/suwayomi-server:v2.4.2373-stable
+          ports:
+            - name: http
+              containerPort: 4567
+          env:
+            - name: TZ
+              value: "Europe/Rome"
+            # CBZ (zip of images) instead of raw-image directories: one file per
+            # chapter is what the sanitizer and Kavita expect.
+            - name: DOWNLOAD_AS_CBZ
+              value: "true"
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 3
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1500Mi"
+              cpu: "2"
+          volumeMounts:
+            - name: home
+              mountPath: /home/suwayomi
+            # Nested over the seeded home: the PVC becomes suwayomi's data dir.
+            - name: data
+              mountPath: /home/suwayomi/.local/share/Tachidesk
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: home
+          emptyDir: {}
+        - name: data
+          persistentVolumeClaim:
+            claimName: manga-data
+        - name: tmp
+          emptyDir: {}

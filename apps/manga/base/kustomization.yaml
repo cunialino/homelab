@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: manga
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - netpol.yaml
+  - deployment-suwayomi.yaml
+  - service-suwayomi.yaml
+  - deployment-kavita.yaml
+  - service-kavita.yaml
+  - ingress.yaml
+  - cronjob-sanitize.yaml

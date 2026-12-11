@@ -1,0 +1,67 @@
+# Hourly pass over the shared PVC: freshclam updates, clamscan quarantines
+# infected files, then every file that changed since the last run gets
+# sanitized in place (archives repacked to images-only, PDFs rewritten through
+# ghostscript to strip embedded JS/actions). The .sanitize-stamp file at the
+# PVC root tracks the watermark. Image is built by .github/workflows/
+# manga-sanitize.yaml from apps/manga/base/sanitize/.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: manga-sanitize
+spec:
+  schedule: "15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: manga-sanitize
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: sanitize
+              image: ghcr.io/cunialino/manga-sanitize:latest
+              env:
+                - name: DATA
+                  value: "/data"
+              securityContext:
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  memory: "256Mi"
+                  cpu: "250m"
+                limits:
+                  memory: "2Gi"
+                  cpu: "4"
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                - name: clamav-db
+                  mountPath: /var/lib/clamav
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: manga-data
+            - name: clamav-db
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}

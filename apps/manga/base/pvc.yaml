@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/v1.34.3/persistentvolumeclaim.json
+
+# One PVC shared by three workloads; the PVC root is suwayomi's data dir
+# (Tachidesk.db, downloads/, extensions/...), kavita sees the same root at
+# /data (plus its config under kavita-config/), and the sanitize CronJob works
+# over the whole tree. Longhorn RWO: all three get co-scheduled onto whichever
+# node holds the volume.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: manga-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-wdblack
+  resources:
+    requests:
+      storage: 50Gi

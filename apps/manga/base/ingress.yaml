@@ -1,0 +1,47 @@
+# tailscale-stream, not tailscale-small: both readers hold long-lived
+# connections (suwayomi websocket sync, kavita's continuous reading mode) and
+# stream whole chapter images. Reachable as suwayomi.tail2f38ea.ts.net and
+# kavita.tail2f38ea.ts.net -- add both to your phone/iPad home screen as PWAs.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: suwayomi-ingress
+  annotations:
+    tailscale.com/proxy-class: "tailscale-stream"
+spec:
+  ingressClassName: tailscale
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: suwayomi-svc
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - suwayomi
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kavita-ingress
+  annotations:
+    tailscale.com/proxy-class: "tailscale-stream"
+spec:
+  ingressClassName: tailscale
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kavita-svc
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - kavita
