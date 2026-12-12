@@ -2,6 +2,8 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - flux-system
+  # cilium-cni first: everything else assumes a working datapath to schedule onto.
+  - infra/cilium-cni.yaml
   - infra/descheduler.yaml
   - infra/arc-runners.yaml
   - infra/cloudnative-pg.yaml

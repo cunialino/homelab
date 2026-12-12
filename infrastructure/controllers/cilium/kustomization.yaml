@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# No namespace transformer: Cilium is cluster-scoped (CRDs, ClusterRoles, agent DaemonSet) and the
+# HelmRelease already targets kube-system. Rewriting namespaces here would break the chart's own
+# in-cluster references.
+resources:
+  - repository.yaml
+  - helmrelease.yaml

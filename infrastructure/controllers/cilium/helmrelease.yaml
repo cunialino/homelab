@@ -1,0 +1,148 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cilium
+  namespace: kube-system
+spec:
+  interval: 1h
+  timeout: 15m
+  # The live release is named "cilium" and was installed by hand with `helm -n kube-system`. Pinning
+  # makes Flux adopt that release rather than creating a parallel one; the stored secrets
+  # sh.helm.release.v1.cilium.* are what it reads.
+  releaseName: cilium
+  chart:
+    spec:
+      chart: cilium
+      # pinned, never a semver range: Renovate's flux manager bumps this field and nothing else
+      version: 1.20.2
+      sourceRef:
+        kind: HelmRepository
+        name: cilium
+        namespace: kube-system
+  install:
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    # Only RemediateOnFailure and RetryOnFailure exist. Choosing the former with no retries means one
+    # attempt and then a hard stop: a Cilium agent rollout briefly interrupts the datapath on each
+    # node, so silently retrying or rolling back behind a half-applied CNI change is worse than
+    # failing loudly. remediateLastFailure stays off for the same reason.
+    strategy:
+      name: RemediateOnFailure
+    remediation:
+      retries: 0
+      remediateLastFailure: false
+  values:
+    k8sServiceHost: 192.168.0.100
+    k8sServicePort: 6443
+
+    # Tunnel mode, deliberately. These hosts are mixed-use (personal browsing on the same machines),
+    # so keeping pod IPs off the LAN gives a real L3 boundary between host and cluster. It also
+    # removes the dependence on advertised /32 host routes that put elcungem's policy routing at
+    # odds with tailscale. Cost is ~50 bytes of VXLAN overhead, auto-detected as MTU 1450.
+    # Do not flip back to native without re-testing tailscale reachability.
+    routingMode: tunnel
+    tunnelProtocol: vxlan
+    autoDirectNodeRoutes: false
+    ipv4NativeRoutingCIDR: ""
+
+    # BPF masquerade, not iptables masquerade. This is load-bearing, not a performance choice:
+    # tailscaled (TS_DEBUG_FIREWALL_MODE=nftables) installs nft expressions with no iptables-compat
+    # equivalent into ip nat / ip mangle, which makes iptables-nft refuse to read those tables at
+    # all. With iptables-based masquerading Cilium then silently fails to install its SNAT rules and
+    # pod egress dies with no drops and no obvious error. See docs/incidents/.
+    bpf:
+      masquerade: true
+    masquerade: true
+
+    # w+ must stay: wifi carries the default route on elcunal, elcungem and elcunhp1 (elcunhp1's is
+    # wlp0s20f0u5, easy to miss). devices scopes where BPF SNAT applies, so dropping the uplink
+    # interface silently black-holes pod egress. opizero3 has no wireless and reaches the internet
+    # via elcungem.
+    devices: "w+ enp+ eno+ end+"
+
+    kubeProxyReplacement: true
+    l2announcements:
+      enabled: true
+    endpointRoutes:
+      enabled: true
+    ipam:
+      mode: kubernetes
+
+    encryption:
+      enabled: false
+      type: wireguard
+    ipv6:
+      enabled: false
+
+    envoy:
+      resources:
+        limits:
+          cpu: 200m
+          memory: 512Mi
+        requests:
+          cpu: 10m
+          memory: 128Mi
+      rollOutPods: true
+    envoyConfig:
+      enabled: true
+
+    hubble:
+      enabled: true
+      metrics:
+        enabled:
+          - dns
+          - drop
+          - tcp
+          - flow
+          - icmp
+      relay:
+        enabled: true
+        resources:
+          limits:
+            cpu: 200m
+            memory: 512Mi
+          requests:
+            cpu: 10m
+            memory: 128Mi
+      ui:
+        enabled: true
+        frontend:
+          resources:
+            limits:
+              cpu: 200m
+              memory: 512Mi
+            requests:
+              cpu: 10m
+              memory: 128Mi
+        backend:
+          resources:
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 512Mi
+        service:
+          type: ClusterIP
+
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 256Mi
+
+    operator:
+      replicas: 1
+      resources:
+        limits:
+          cpu: 200m
+          memory: 512Mi
+        requests:
+          cpu: 10m
+          memory: 128Mi
+
+    extraConfig:
+      enable-local-node-route: "true"

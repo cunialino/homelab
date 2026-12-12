@@ -14,3 +14,6 @@ spec:
   prune: true
   # transition scaffolding: safe rollback while Argo still owns this app
   deletionPolicy: Orphan
+  # CiliumLoadBalancerIPPool needs the CRD that the Cilium chart installs.
+  dependsOn:
+    - name: cilium-cni

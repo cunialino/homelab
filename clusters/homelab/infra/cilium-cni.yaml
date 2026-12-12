@@ -1,0 +1,22 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cilium-cni
+  namespace: flux-system
+spec:
+  interval: 30m
+  retryInterval: 2m
+  timeout: 15m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infrastructure/controllers/cilium
+  prune: true
+  # transition scaffolding: this release was installed by hand with `helm -n kube-system upgrade`
+  deletionPolicy: Orphan
+  # No dependsOn: the HelmRepository lives in this same path, so it lands in one apply and resolves
+  # without ordering help (same shape as descheduler and cloudnative-pg).
+  # No wait/healthChecks on purpose. Gating on the agent DaemonSet would make every reconcile depend
+  # on a rolling restart of the CNI itself: a stuck rollout would then block Flux from reconciling
+  # the very fix it needs, and could take the cluster's networking down behind a red X. The
+  # HelmRelease's own Ready condition is the signal to watch instead.

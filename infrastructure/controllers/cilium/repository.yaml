@@ -1,0 +1,11 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: cilium
+  namespace: kube-system
+spec:
+  interval: 1h
+  timeout: 3m
+  # Index-based rather than OCI: the chart is published to both, but helm.cilium.io is what the
+  # cluster was installed from and what Renovate resolves against.
+  url: https://helm.cilium.io/
