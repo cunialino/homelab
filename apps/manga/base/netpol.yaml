@@ -50,13 +50,17 @@ spec:
 # extension stores), kavita (email templates, metadata) and the sanitize
 # CronJob (freshclam definitions).
 #
-# These use reserved:world rather than toFQDNs. FQDN pinning would be tighter,
-# but it relies on the transparent DNS proxy intercepting pod queries, which
-# never happens on this cluster: the `-m socket --transparent` rule in
-# CILIUM_PRE_mangle matches zero packets on every node (kernel 7.3.x plus
-# iptables-nft), so the FQDN cache stays empty and all pinned traffic is
-# dropped. See cilium/cilium#49772 and #49784 for related upstream reports.
-# Revisit toFQDNs if a kernel/Cilium upgrade makes interception work again.
+# These use reserved:world rather than toFQDNs. FQDN pinning would be tighter but
+# is broken here: Cilium redirects DNS to its proxy only when the upstream server
+# is on a remote node, and the redirected packet then vanishes in the datapath
+# without ever reaching the proxy. Since CoreDNS is not pinned to every node, that
+# means no query is both inspected and answered, so the FQDN cache stays empty and
+# any toFQDNs rule drops all traffic. Tunnel mode plus multi-node appears to be the
+# trigger; see docs/incidents/cilium-fqdn-cross-node-2026-12-13.md.
+#
+# Accepted trade-off: sanitization and container hardening are what actually contain
+# hostile archives, so world-scoped egress limited to these three apps is defense in
+# depth rather than the primary control.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
