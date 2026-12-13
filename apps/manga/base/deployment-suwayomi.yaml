@@ -72,6 +72,12 @@ spec:
             # chapter is what the sanitizer and Kavita expect.
             - name: DOWNLOAD_AS_CBZ
               value: "true"
+            # Extension stores are not configured here on purpose. EXTENSION_REPOS is a
+            # Docker-only variable that this build ignores; the setting lives in
+            # server.conf as server.extensionStores, written through the GraphQL
+            # mutation addExtensionStore and therefore held in the PVC's database.
+            # See apps/manga/README.md for the store URL and how to re-add it after a
+            # restore from scratch.
           startupProbe:
             httpGet:
               path: /
