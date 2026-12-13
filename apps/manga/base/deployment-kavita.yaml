@@ -17,6 +17,17 @@ spec:
       labels:
         app: kavita
     spec:
+      # See deployment-suwayomi.yaml: kavita, suwayomi and the manga-sanitize job
+      # share one RWO claim and must therefore co-schedule.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - elcungem
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000

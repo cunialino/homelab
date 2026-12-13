@@ -40,6 +40,16 @@ is_image() {
   esac
 }
 
+# Kavita writes database backups into its config dir, which sits inside the shared
+# PVC and therefore inside the scan tree. They are zips, so repack would otherwise
+# unpack them, find no images, and rewrite a backup as an empty archive.
+skip_path() {
+  case "$1" in
+    */kavita-config/*|*/backups/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 repack() {
   src="$1"
   low=$(lower "$src")
@@ -70,7 +80,17 @@ repack() {
     [ "$keep" -eq 1 ] || rm -f "$x"
   done
 
+  # Deleting empty directories prunes the tree to nothing when an archive held no
+  # reader content, taking $tmp with it. Recreate it so the zip step has somewhere
+  # to work and produces an empty archive rather than failing outright.
   find "$tmp" -depth -type d -empty -delete
+  [ -d "$tmp" ] || mkdir -p "$tmp"
+
+  if [ -z "$(ls -A "$tmp")" ]; then
+    echo "no reader content in: $src (left untouched)" >&2
+    rm -rf "$tmp"
+    return 0
+  fi
 
   (cd "$tmp" && zip -q -r out.zip .)
   mv "$tmp/out.zip" "$src"
@@ -93,6 +113,7 @@ rewrite_pdf() {
 
 find "$DATA" -path "$QUARANTINE" -prune -o -type f -newer "$STAMP" -print \
   | while read -r f; do
+      skip_path "$f" && continue
       case "$(lower "$f")" in
         *.cbz|*.zip|*.cbr|*.rar|*.7z|*.epub) repack "$f" ;;
         *.pdf)                               rewrite_pdf "$f" ;;

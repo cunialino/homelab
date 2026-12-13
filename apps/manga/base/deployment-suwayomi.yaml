@@ -17,6 +17,20 @@ spec:
       labels:
         app: suwayomi
     spec:
+      # manga-data is Longhorn RWO attached to one node, and kavita plus the
+      # manga-sanitize job mount the same claim. RWO permits several pods on the
+      # attaching node but never across nodes, so all three must be pinned to the
+      # same host or the scheduler places one where the volume cannot attach and
+      # it sits in ContainerCreating forever.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - elcungem
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000

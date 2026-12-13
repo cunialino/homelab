@@ -23,6 +23,20 @@ spec:
           labels:
             app: manga-sanitize
         spec:
+          # Must run where manga-data is attached, i.e. alongside kavita and
+          # suwayomi. Without this the job lands on any node and can never attach
+          # the RWO volume, leaving it stuck in ContainerCreating until
+          # activeDeadlineSeconds kills it - which is how it silently failed to
+          # scan anything for its first day.
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values:
+                          - elcungem
           restartPolicy: Never
           securityContext:
             runAsUser: 1000
