@@ -5,6 +5,12 @@
 #   - ingress from any pod in the namespace: the tailscale Ingress proxy
 #     StatefulSet runs in this namespace and forwards tailnet traffic to the
 #     suwayomi/kavita services.
+#   - ingress to the named HTTP port from world, restricted by L4 port: kubelet
+#     readiness/liveness probes originate on the node and Cilium classifies
+#     node-originated pod traffic as reserved:world here (verdict log: "remote ID
+#     world"), so a policy without this entry wedges every probe and no pod ever
+#     turns Ready. Binding it to the container port keeps it narrow: only the
+#     probe port is reachable from outside, not the whole pod.
 #   - egress to kube-dns on 53: name resolution must keep working even for
 #     workloads that are not given internet access.
 apiVersion: cilium.io/v2
@@ -16,6 +22,16 @@ spec:
   ingress:
     - fromEndpoints:
         - matchLabels: {}
+    # Kubelet probes arrive as reserved:world; see header comment. Ports mirror
+    # the containerPorts of the workloads in this namespace.
+    - fromEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "5000"
+              protocol: TCP
+            - port: "4567"
+              protocol: TCP
   egress:
     # Bare matchLabels only matches endpoints in the policy's own namespace;
     # coredns lives in kube-system, so pin the namespace explicitly.
