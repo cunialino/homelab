@@ -2,9 +2,13 @@
 # egress sections enables default-deny for the endpoints it matches, and
 # endpointSelector {} matches every pod here. The allows below are the baseline
 # every workload needs:
-#   - ingress from any pod in the namespace: the tailscale Ingress proxy
-#     StatefulSet runs in this namespace and forwards tailnet traffic to the
-#     suwayomi/kavita services.
+#   - ingress between pods in this namespace.
+#   - ingress from the tailscale proxies, which is how anything on the tailnet
+#     reaches suwayomi or kavita at all. The operator places those proxy
+#     StatefulSets in the tailscale namespace, not alongside the Ingress, so the
+#     same-namespace rule above does not cover them and omitting this drops every
+#     proxied connection: TLS terminates at the proxy and the request then hangs,
+#     because Cilium denies the proxy's own hop to the app pod.
 #   - ingress to the named HTTP port from world, restricted by L4 port: kubelet
 #     readiness/liveness probes originate on the node and Cilium classifies
 #     node-originated pod traffic as reserved:world here (verdict log: "remote ID
@@ -22,6 +26,19 @@ spec:
   ingress:
     - fromEndpoints:
         - matchLabels: {}
+    # Tailnet users reach these apps through the operator-managed proxy pods, which
+    # live in the tailscale namespace. Restricted to the two reader ports rather than
+    # the whole namespace so other tailnet services gain nothing here.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: tailscale
+            tailscale.com/managed: "true"
+      toPorts:
+        - ports:
+            - port: "4567"
+              protocol: TCP
+            - port: "5000"
+              protocol: TCP
     # Kubelet probes arrive as reserved:world; see header comment. Ports mirror
     # the containerPorts of the workloads in this namespace.
     - fromEntities:
