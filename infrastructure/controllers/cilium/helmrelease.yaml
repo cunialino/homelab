@@ -146,3 +146,8 @@ spec:
 
     extraConfig:
       enable-local-node-route: "true"
+      # Deliver to-proxy packets by BPF socket assignment instead of iptables TPROXY.
+      # On kernel 7.3.x the netfilter TPROXY rule matches the to-proxy mark but never
+      # delivers the packet to the transparent dns-egress socket, so every toFQDNs
+      # lookup dies. See docs/incidents/cilium-fqdn-cross-node-2026-12-13.md.
+      enable-bpf-tproxy: "true"
