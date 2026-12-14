@@ -62,6 +62,9 @@ spec:
     devices: "w+ enp+ eno+ end+"
 
     kubeProxyReplacement: true
+    # Restart agents on config changes: several agent options (e.g. enable-bpf-tproxy) are not
+    # hot-reloadable, the drift checker only warns and the new value never takes effect otherwise.
+    rollOutCiliumPods: true
     l2announcements:
       enabled: true
     endpointRoutes:
