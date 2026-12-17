@@ -1,6 +1,6 @@
 # toFQDN policies silently dead on elcungem: tailscaled's `src_valid_mark`
 
-**Date:** 2026-12-17 · **Node:** elcungem · **Status:** fixed in config, awaiting rebuild
+**Date:** 2026-12-17 · **Node:** elcungem · **Status:** resolved, verified on all four nodes
 
 ## Symptom
 
@@ -99,9 +99,29 @@ Live `echo 0 > /proc/sys/net/ipv4/conf/all/src_valid_mark` was instant and
 complete: `cilium.io` resolved, HTTP to it reachable, `example.com` still
 blocked, `received` went 0 → 56.
 
-After the rebuild, confirm tailscaled logs
-`skipping src_valid_mark sysctl (disabled via TS_DEBUG_DISABLE_SRC_VALID_MARK)`
-and that `src_valid_mark` stays 0 across a tailscaled restart.
+After deploying the config, elcungem reports:
+
+- tailscaled logs `envknob: TS_DEBUG_DISABLE_SRC_VALID_MARK="1"` then
+  `router: skipping src_valid_mark sysctl`
+- `net.ipv4.conf.all.src_valid_mark` = 0 and stable
+- `cilium.io` resolves, HTTP reachable, `example.com` blocked
+- 10 `CILIUM_*` chains, `table ip raw` present, 0 iptables errors in the agent
+- `policy_l7_total{proxy_type=fqdn,rule=received}` = 120 and climbing
+- all four nodes resolve
+
+Note the knob only *suppresses* tailscaled's write; it does not reset the value.
+A node that already has `src_valid_mark=1` keeps it until something clears it,
+so a stale 1 survives a plain `nixos-rebuild switch`.
+
+### Benign side effect: connmark warning
+
+Since `0b6b9a3` moved tailscaled onto the iptables backend, its connmark
+rp_filter workaround fails at startup with
+`CHAIN_ADD failed (File exists): chain OUTPUT` (Cilium already owns that chain),
+producing a `health(warnable=router)` warning. It fires only during activation,
+not repeatedly, and is harmless here: the workaround exists solely for
+`rp_filter=1`, and this host runs `all.rp_filter=0`. Tailscale peers remain
+reachable. There is no knob to disable the workaround independently.
 
 ## Also fixed during this investigation
 
