@@ -4,7 +4,8 @@
 #   2. clamscan moves infected files into .quarantine/.
 #   3. Files touched since the last run are sanitized:
 #      - cbz/zip/cbr/rar/7z/epub: unpacked, stripped to reader content
-#        (images; plus web assets for EPUBs), repacked as zip.
+#        (images; for EPUBs the web assets and fonts, plus the mandatory
+#        mimetype entry rebuilt first and uncompressed), repacked as zip.
 #      - pdf: rewritten through ghostscript, which drops embedded JavaScript,
 #        launch actions and other interactive baggage.
 # Idempotent: every step is a no-op when re-run on already-clean files.
@@ -63,18 +64,19 @@ repack() {
 
   find "$tmp" -name '__MACOSX' -type d -exec rm -rf {} + 2>/dev/null || true
 
-  web=0
+  epub=0
   case "$low" in
-    *.epub) web=1 ;;
+    *.epub) epub=1 ;;
   esac
 
   find "$tmp" -depth -type f | while read -r x; do
     xlow=$(lower "$x")
     keep=0
     is_image "$xlow" && keep=1
-    if [ "$web" -eq 1 ]; then
+    if [ "$epub" -eq 1 ]; then
+      # Markup, styles and the fonts they reference are reader content.
       case "$xlow" in
-        *.html|*.htm|*.xhtml|*.xml|*.css|*.opf|*.ncx|*.svg) keep=1 ;;
+        *.html|*.htm|*.xhtml|*.xml|*.css|*.opf|*.ncx|*.svg|*.otf|*.ttf|*.woff|*.woff2) keep=1 ;;
       esac
     fi
     [ "$keep" -eq 1 ] || rm -f "$x"
@@ -92,7 +94,20 @@ repack() {
     return 0
   fi
 
-  (cd "$tmp" && zip -q -r out.zip .)
+  if [ "$epub" -eq 1 ]; then
+    # The EPUB spec requires a 'mimetype' entry that is first in the archive,
+    # stored uncompressed, and exactly 'application/epub+zip'. A single recursive
+    # zip cannot pin an entry's position and method, so write it canonically, add
+    # it alone with -0 first, then append the reader content. Without this the
+    # repacked EPUB fails EPUBCheck PKG-006 and readers (incl. Kavita) skip it.
+    printf 'application/epub+zip' > "$tmp/mimetype"
+    (cd "$tmp" && rm -f out.zip \
+      && zip -q -X -0 out.zip mimetype \
+      && zip -q -X -r out.zip . -x mimetype out.zip)
+  else
+    (cd "$tmp" && zip -q -r out.zip .)
+  fi
+
   mv "$tmp/out.zip" "$src"
   rm -rf "$tmp"
   echo "repacked: $src"
