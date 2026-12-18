@@ -6,6 +6,9 @@
 #      - cbz/zip/cbr/rar/7z/epub: unpacked, stripped to reader content
 #        (images; for EPUBs the web assets and fonts, plus the mandatory
 #        mimetype entry rebuilt first and uncompressed), repacked as zip.
+#        CBZ/ZIP archives get a ComicInfo.xml written so readers (Kavita)
+#        group by folder and order by chapter instead of guessing the series
+#        from inconsistent download filenames.
 #      - pdf: rewritten through ghostscript, which drops embedded JavaScript,
 #        launch actions and other interactive baggage.
 # Idempotent: every step is a no-op when re-run on already-clean files.
@@ -39,6 +42,20 @@ is_image() {
     *.jpg|*.jpeg|*.png|*.gif|*.webp|*.bmp|*.avif) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+# Best-effort chapter number from a download filename: prefer an explicit
+# ch/chapter/ep/episode marker (its number), else the first number present.
+# Empty when none, in which case ComicInfo omits <Number>.
+parse_chapter_number() {
+  n=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+  v=$(printf '%s' "$n" | sed -nE 's/.*(chapter|episode|ch\.?|ep\.?)[ ._-]*([0-9]+([.,][0-9]+)?).*/\2/p' | head -1 | tr ',' '.')
+  [ -n "$v" ] || v=$(printf '%s' "$n" | sed -nE 's/[^0-9]*([0-9]+([.][0-9]+)?).*/\1/p' | head -1)
+  printf '%s' "$v"
+}
+
+xml_escape() {
+  printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
 }
 
 # Kavita writes database backups into its config dir, which sits inside the shared
@@ -113,7 +130,20 @@ repack() {
       && zip -q -X -0 out.zip mimetype \
       && zip -q -X -r out.zip . -x mimetype out.zip)
   else
-    (cd "$tmp" && zip -q -r out.zip .)
+    # Downloaded archives carry no metadata, and their filenames (esp. Webtoons
+    # '[Season 1] Ep. 1 - Title') make Kavita parse a separate series per file.
+    # Write a ComicInfo.xml whose Series is the containing folder so the reader
+    # groups correctly and orders by the parsed chapter number.
+    series_name=$(basename "$(dirname "$src")")
+    ch_no=$(parse_chapter_number "$(basename "$src")")
+    {
+      printf '<?xml version="1.0" encoding="utf-8"?>\n'
+      printf '<ComicInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">\n'
+      printf '  <Series>%s</Series>\n' "$(xml_escape "$series_name")"
+      if [ -n "$ch_no" ]; then printf '  <Number>%s</Number>\n' "$ch_no"; fi
+      printf '</ComicInfo>\n'
+    } > "$tmp/ComicInfo.xml"
+    (cd "$tmp" && rm -f out.zip && zip -q -r out.zip .)
   fi
 
   mv "$tmp/out.zip" "$src"
