@@ -95,6 +95,14 @@ repack() {
   fi
 
   if [ "$epub" -eq 1 ]; then
+    # Kavita's reader only indexes content declared as application/xhtml+xml; an
+    # EPUB that declares its pages as text/html has them dropped from the reading
+    # order, so the spine looks up files that are "missing" and the book parses to
+    # zero pages. The page files are already XHTML (XML prologue), so normalise the
+    # declared media type in the manifest.
+    find "$tmp" -name '*.opf' -exec sed -i \
+      's#media-type="text/html"#media-type="application/xhtml+xml"#g' {} +
+
     # The EPUB spec requires a 'mimetype' entry that is first in the archive,
     # stored uncompressed, and exactly 'application/epub+zip'. A single recursive
     # zip cannot pin an entry's position and method, so write it canonically, add
