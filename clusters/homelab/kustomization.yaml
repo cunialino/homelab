@@ -30,4 +30,5 @@ resources:
   - apps/openwebui.yaml
   - apps/oxicloud.yaml
   - apps/renovate.yaml
+  - apps/searxng.yaml
   - apps/vikunja.yaml
