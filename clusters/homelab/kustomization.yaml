@@ -31,4 +31,5 @@ resources:
   - apps/oxicloud.yaml
   - apps/renovate.yaml
   - apps/searxng.yaml
+  - apps/searxng-mcp.yaml
   - apps/vikunja.yaml
