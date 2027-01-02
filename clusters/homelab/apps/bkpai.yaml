@@ -1,0 +1,23 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: bkpai
+  namespace: flux-system
+spec:
+  interval: 30m
+  retryInterval: 2m
+  timeout: 10m
+  # Content lives in the myai repository, not here: homelab keeps only this pointer.
+  sourceRef:
+    kind: GitRepository
+    name: myai
+  path: ./clusters/homelab/apps/bkpai
+  dependsOn:
+    - name: sources
+    # ScaledObject and InterceptorRoute are KEDA CRDs, and the VIP Service
+    # targets the interceptor that install runs.
+    - name: keda
+  prune: true
+  # No wait or healthChecks: the Deployment is KEDA-scaled and idle at zero
+  # replicas, and a cold llama-server load takes minutes. Gating on it would
+  # time out on an ordinary scale-down.

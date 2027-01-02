@@ -17,6 +17,7 @@ resources:
   - infra/proxy-classes.yaml
   - apps/arc-runners-crypto.yaml
   - apps/batcher.yaml
+  - apps/bkpai.yaml
   - apps/brave-search.yaml
   - apps/cilium.yaml
   - apps/collector.yaml
